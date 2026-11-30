@@ -1,0 +1,55 @@
+name: Unpack FIXORA and build APK
+
+on:
+  push:
+    paths:
+      - 'FIXORA-ANDROID.zip'
+      - '.github/workflows/unpack-and-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check ZIP exists
+        run: test -f FIXORA-ANDROID.zip
+
+      - name: Extract Android project into repository workspace
+        shell: bash
+        run: |
+          mkdir -p extracted
+          unzip -q FIXORA-ANDROID.zip -d extracted
+          SETTINGS_FILE="$(find extracted -name settings.gradle.kts -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "settings.gradle.kts was not found inside FIXORA-ANDROID.zip"
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          cp -a "$PROJECT_DIR"/. .
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FIXORA-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
